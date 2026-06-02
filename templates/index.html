@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ECG Telemedicine Hub</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <!-- Plotly.js -->
+    <script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
+</head>
+<body>
+    <div class="background-animation">
+        <div class="orb orb-1"></div>
+        <div class="orb orb-2"></div>
+    </div>
+    
+    <div class="container">
+        <header>
+            <h1>ECG Denoising for Telemedicine</h1>
+            <p>Advanced signal processing using FIR/IIR filtering (0.5Hz High-Pass, 50Hz Notch, 100Hz Low-Pass)</p>
+        </header>
+
+        <main>
+            <section class="controls panel glass">
+                <h2>Signal Parameters</h2>
+                <div class="form-group">
+                    <label for="extra-noise">Extra High-Frequency Noise Level</label>
+                    <input type="range" id="extra-noise" min="0" max="100" value="0">
+                    <span id="noise-value">0</span>
+                </div>
+                <button id="process-btn" class="btn primary">Process ECG Signal</button>
+            </section>
+
+            <div id="loading" class="hidden">
+                <div class="spinner"></div>
+                <p>Processing Signal...</p>
+            </div>
+
+            <div id="results-container" class="hidden">
+                <section class="metrics-grid">
+                    <div class="metric-card glass">
+                        <h3>Raw SNR</h3>
+                        <p class="value" id="val-snr-raw">-- dB</p>
+                    </div>
+                    <div class="metric-card glass">
+                        <h3>Clean SNR</h3>
+                        <p class="value success" id="val-snr-cln">-- dB</p>
+                    </div>
+                    <div class="metric-card glass highlight">
+                        <h3>Improvement</h3>
+                        <p class="value" id="val-snr-imp">-- dB</p>
+                    </div>
+                </section>
+                
+                <section class="noise-reduction glass panel">
+                    <h2>Noise Reduction per Band</h2>
+                    <div class="nr-grid">
+                        <div class="nr-item">
+                            <h4>Baseline Wander (0-0.5 Hz)</h4>
+                            <p id="nr-bw">-- dB</p>
+                        </div>
+                        <div class="nr-item">
+                            <h4>Power-Line (50 Hz)</h4>
+                            <p id="nr-pl">-- dB</p>
+                        </div>
+                        <div class="nr-item">
+                            <h4>EMG Noise (120-150 Hz)</h4>
+                            <p id="nr-emg">-- dB</p>
+                        </div>
+                    </div>
+                </section>
+
+                <section class="charts panel glass">
+                    <h2>Time-Domain Comparison</h2>
+                    <div id="time-chart" class="chart"></div>
+                </section>
+
+                <section class="charts panel glass">
+                    <h2>Power Spectral Density (PSD)</h2>
+                    <div id="psd-chart" class="chart"></div>
+                </section>
+            </div>
+        </main>
+    </div>
+    <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+</body>
+</html>

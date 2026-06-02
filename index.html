@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ECG Telemedicine Hub (Serverless)</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
+    
+    <!-- PyScript -->
+    <link rel="stylesheet" href="https://pyscript.net/releases/2023.11.1/core.css" />
+    <script type="module" src="https://pyscript.net/releases/2023.11.1/core.js"></script>
+
+    <style>
+        :root {
+            --bg-dark: #0f172a;
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+            --accent: #0ea5e9;
+            --accent-hover: #0284c7;
+            --success: #10b981;
+            --glass-bg: rgba(30, 41, 59, 0.7);
+            --glass-border: rgba(255, 255, 255, 0.1);
+            --font: 'Inter', sans-serif;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            background-color: var(--bg-dark);
+            color: var(--text-main);
+            font-family: var(--font);
+            line-height: 1.6;
+            overflow-x: hidden;
+        }
+
+        .background-animation {
+            position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
+            z-index: -1; overflow: hidden;
+        }
+
+        .orb {
+            position: absolute; border-radius: 50%; filter: blur(100px); opacity: 0.4;
+            animation: float 20s infinite alternate ease-in-out;
+        }
+        .orb-1 { width: 400px; height: 400px; background: #0ea5e9; top: -10%; left: -10%; }
+        .orb-2 { width: 500px; height: 500px; background: #8b5cf6; bottom: -20%; right: -10%; animation-delay: -5s; }
+
+        @keyframes float {
+            0% { transform: translate(0, 0); }
+            100% { transform: translate(50px, 50px); }
+        }
+
+        .container { max-width: 1200px; margin: 0 auto; padding: 2rem; }
+
+        header { text-align: center; margin-bottom: 3rem; margin-top: 1rem; }
+        header h1 { font-size: 2.5rem; font-weight: 700; background: linear-gradient(to right, #38bdf8, #818cf8); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        header p { color: var(--text-muted); font-size: 1.1rem; margin-top: 0.5rem; }
+
+        .glass {
+            background: var(--glass-bg); backdrop-filter: blur(12px);
+            border: 1px solid var(--glass-border); border-radius: 16px;
+            box-shadow: 0 4px 30px rgba(0, 0, 0, 0.1);
+        }
+
+        .panel { padding: 2rem; margin-bottom: 2rem; }
+
+        .controls { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 1rem; }
+        .controls h2 { font-size: 1.5rem; margin-right: 1rem; }
+        .form-group { display: flex; align-items: center; gap: 1rem; flex-grow: 1; }
+        .form-group label { font-weight: 600; color: var(--text-muted); }
+        input[type="range"] { flex-grow: 1; accent-color: var(--accent); }
+
+        .btn {
+            padding: 0.8rem 1.5rem; border: none; border-radius: 8px;
+            font-family: var(--font); font-weight: 600; font-size: 1rem;
+            cursor: pointer; transition: all 0.3s ease;
+        }
+        .btn.primary { background: var(--accent); color: white; }
+        .btn.primary:hover { background: var(--accent-hover); transform: translateY(-2px); box-shadow: 0 5px 15px rgba(14, 165, 233, 0.3); }
+        .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+        .hidden { display: none !important; }
+
+        #loading { text-align: center; margin: 3rem 0; }
+        .spinner {
+            width: 40px; height: 40px; border: 4px solid rgba(255,255,255,0.1);
+            border-top-color: var(--accent); border-radius: 50%;
+            animation: spin 1s linear infinite; margin: 0 auto 1rem;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        .metrics-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1.5rem; margin-bottom: 2rem; }
+        .metric-card { padding: 1.5rem; text-align: center; }
+        .metric-card h3 { font-size: 1rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 1px; }
+        .metric-card .value { font-size: 2.5rem; font-weight: 700; margin-top: 0.5rem; }
+        .metric-card .value.success { color: var(--success); }
+        .metric-card.highlight { border-color: var(--accent); box-shadow: 0 0 20px rgba(14, 165, 233, 0.2); }
+        .metric-card.highlight .value { color: var(--accent); }
+
+        .noise-reduction h2 { margin-bottom: 1.5rem; font-size: 1.5rem; text-align: center; }
+        .nr-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; text-align: center; }
+        .nr-item h4 { color: var(--text-muted); font-size: 0.9rem; text-transform: uppercase; }
+        .nr-item p { font-size: 1.25rem; font-weight: 600; color: #f8fafc; margin-top: 0.5rem; }
+
+        .charts h2 { margin-bottom: 1.5rem; font-size: 1.5rem; }
+        .chart { width: 100%; height: 450px; }
+        
+        #pyscript-status {
+            text-align: center; padding: 30px; font-size: 1.2rem; font-weight: 600; color: var(--success);
+            background: var(--glass-bg); backdrop-filter: blur(12px); border-radius: 16px; margin-bottom: 2rem;
+            border: 1px solid var(--success);
+        }
+        
+        /* Hide the default PyScript loading spinner for a cleaner look */
+        py-loader { display: none !important; }
+    </style>
+</head>
+<body>
+    <div class="background-animation">
+        <div class="orb orb-1"></div>
+        <div class="orb orb-2"></div>
+    </div>
+    
+    <div class="container">
+        <header>
+            <h1>ECG Denoising for Telemedicine</h1>
+            <p>100% Serverless. Advanced Python signal processing running locally in your browser.</p>
+        </header>
+        
+        <div id="pyscript-status">
+            <div class="spinner"></div>
+            Downloading Python Environment (numpy, scipy) into your browser...<br>
+            <span style="font-size: 0.9rem; color: var(--text-muted); font-weight: normal; margin-top: 10px; display: block;">This may take 5-15 seconds the first time you load this page.</span>
+        </div>
+
+        <main id="app-main" class="hidden">
+            <section class="controls panel glass">
+                <h2>Signal Parameters</h2>
+                <div class="form-group">
+                    <label for="extra-noise">Extra High-Frequency Noise Level</label>
+                    <input type="range" id="extra-noise" min="0" max="100" value="0">
+                    <span id="noise-value">0</span>
+                </div>
+                <button id="process-btn" class="btn primary" py-click="on_process_click">Process ECG Signal</button>
+            </section>
+
+            <div id="loading" class="hidden">
+                <div class="spinner"></div>
+                <p>Applying Filters (FIR High-Pass, Notch, Butterworth Low-Pass)...</p>
+            </div>
+
+            <div id="results-container" class="hidden">
+                <section class="metrics-grid">
+                    <div class="metric-card glass">
+                        <h3>Raw SNR</h3>
+                        <p class="value" id="val-snr-raw">-- dB</p>
+                    </div>
+                    <div class="metric-card glass">
+                        <h3>Clean SNR</h3>
+                        <p class="value success" id="val-snr-cln">-- dB</p>
+                    </div>
+                    <div class="metric-card glass highlight">
+                        <h3>Improvement</h3>
+                        <p class="value" id="val-snr-imp">-- dB</p>
+                    </div>
+                </section>
+                
+                <section class="noise-reduction glass panel">
+                    <h2>Noise Reduction per Band</h2>
+                    <div class="nr-grid">
+                        <div class="nr-item">
+                            <h4>Baseline Wander (0-0.5 Hz)</h4>
+                            <p id="nr-bw">-- dB</p>
+                        </div>
+                        <div class="nr-item">
+                            <h4>Power-Line (50 Hz)</h4>
+                            <p id="nr-pl">-- dB</p>
+                        </div>
+                        <div class="nr-item">
+                            <h4>EMG Noise (120-150 Hz)</h4>
+                            <p id="nr-emg">-- dB</p>
+                        </div>
+                    </div>
+                </section>
+
+                <section class="charts panel glass">
+                    <h2>Time-Domain Comparison</h2>
+                    <div id="time-chart" class="chart"></div>
+                </section>
+
+                <section class="charts panel glass">
+                    <h2>Power Spectral Density (PSD)</h2>
+                    <div id="psd-chart" class="chart"></div>
+                </section>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        // Update slider value immediately (doesn't need python)
+        document.getElementById('extra-noise').addEventListener('input', (e) => {
+            document.getElementById('noise-value').textContent = e.target.value;
+        });
+    </script>
+
+    <!-- Configure PyScript to download required libraries -->
+    <py-config>
+        packages = ["numpy", "scipy"]
+    </py-config>
+
+    <py-script>
+import js
+import numpy as np
+import scipy.signal as signal
+from js import document, Plotly, console
+from pyodide.ffi import to_js
+
+def generate_synthetic_ecg(fs, dur, extra_noise=0):
+    t = np.arange(0, dur, 1/fs)
+    N = len(t)
+    bp = int(round(fs * 60 / 75))
+    tp = np.arange(0, bp) / fs
+
+    def G(t0, a, s):
+        return a * np.exp(-((tp - t0)**2) / (2 * s**2))
+
+    tmpl = G(-.08, .25, .025) + G(0, -.10, .020) + G(.02, 1.6, .010) + \
+           G(.04, -.20, .015) + G(.10, .35, .030)
+
+    ecg_c = np.zeros(N)
+    for k in range(N // bp + 1):
+        idx = np.arange(k * bp, (k + 1) * bp)
+        valid = idx < N
+        idx = idx[valid]
+        ecg_c[idx] += tmpl[:len(idx)]
+
+    np.random.seed(42)
+    ecg = ecg_c * 200 + 80 * np.sin(2 * np.pi * 0.25 * t) + 50 * np.sin(2 * np.pi * 50 * t) + \
+          15 * np.random.randn(N) + extra_noise * np.sin(2 * np.pi * 2.3 * t)
+          
+    ecg = ecg / 200.0
+    return ecg, t
+
+def process_ecg_data(extra_noise):
+    fs = 360
+    dur = 10
+    sig, t = generate_synthetic_ecg(fs, dur, extra_noise)
+    
+    # Remove DC offset
+    sig = sig - np.mean(sig)
+    
+    # Filter 1: FIR High-Pass (0.5 Hz)
+    b_hp = signal.firwin(301, 0.5/(fs/2), pass_zero=False, window='hamming')
+    a_hp = [1.0]
+
+    # Filter 2: IIR Notch at 50 Hz (Q=100)
+    b_not, a_not = signal.iirnotch(50, 100, fs)
+
+    # Filter 3: IIR Butterworth Low-Pass (100 Hz, order 8)
+    b_lp, a_lp = signal.butter(8, 100/(fs/2), btype='low')
+    
+    # Filtering
+    s1 = signal.filtfilt(b_hp, a_hp, sig)
+    s2 = signal.filtfilt(b_not, a_not, s1)
+    s3 = signal.filtfilt(b_lp, a_lp, s2)
+    
+    # Discard 2 seconds
+    discard_samples = int(fs * 2)
+    safe_zone = slice(discard_samples, len(sig) - discard_samples)
+    
+    # SNR Calculation
+    nfft = 1024
+    fw_raw, P_raw = signal.welch(sig[safe_zone], fs, window='hann', nperseg=nfft, noverlap=nfft//2)
+    fw_cln, P_cln = signal.welch(s3[safe_zone], fs, window='hann', nperseg=nfft, noverlap=nfft//2)
+    df = fw_raw[1] - fw_raw[0]
+    
+    def band_power(P, fw, f_lo, f_hi):
+        idx = (fw >= f_lo) & (fw <= f_hi)
+        return np.sum(P[idx]) * df
+        
+    P_sig_raw = band_power(P_raw, fw_raw, 0.5, 100)
+    P_sig_cln = band_power(P_cln, fw_cln, 0.5, 100)
+    P_bw_raw = band_power(P_raw, fw_raw, 0, 0.5)
+    P_bw_cln = band_power(P_cln, fw_cln, 0, 0.5)
+    P_pl_raw = band_power(P_raw, fw_raw, 49.5, 50.5)
+    P_pl_cln = band_power(P_cln, fw_cln, 49.5, 50.5)
+    P_emg_raw = band_power(P_raw, fw_raw, 120, 150)
+    P_emg_cln = band_power(P_cln, fw_cln, 120, 150)
+    
+    P_noise_raw = P_bw_raw + P_pl_raw + P_emg_raw
+    P_noise_cln = P_bw_cln + P_pl_cln + P_emg_cln
+    
+    SNR_raw = float(10 * np.log10(P_sig_raw / P_noise_raw))
+    SNR_cln = float(10 * np.log10(P_sig_cln / P_noise_cln))
+    SNR_imp = SNR_cln - SNR_raw
+    
+    eps = np.finfo(float).eps
+    NR_bw = float(10 * np.log10(P_bw_raw / (P_bw_cln + eps)))
+    NR_pl = float(10 * np.log10(P_pl_raw / (P_pl_cln + eps)))
+    NR_emg = float(10 * np.log10(P_emg_raw / (P_emg_cln + eps)))
+    
+    # PSD for plotting
+    fw_plot, P_raw_plot = signal.welch(sig, fs, window='hann', nperseg=512, noverlap=256)
+    _, P_cln_plot = signal.welch(s3, fs, window='hann', nperseg=512, noverlap=256)
+    
+    P_raw_db = 10 * np.log10(P_raw_plot + eps)
+    P_cln_db = 10 * np.log10(P_cln_plot + eps)
+    
+    return {
+        't': t.tolist(),
+        'sig': sig.tolist(),
+        's3': s3.tolist(),
+        'fw': fw_plot.tolist(),
+        'P_raw_db': P_raw_db.tolist(),
+        'P_cln_db': P_cln_db.tolist(),
+        'metrics': {
+            'SNR_raw': round(SNR_raw, 2),
+            'SNR_cln': round(SNR_cln, 2),
+            'SNR_imp': round(SNR_imp, 2),
+            'NR_bw': round(NR_bw, 1),
+            'NR_pl': round(NR_pl, 1),
+            'NR_emg': round(NR_emg, 1)
+        }
+    }
+
+def draw_plots(data):
+    layoutConfig = {
+        'paper_bgcolor': 'rgba(0,0,0,0)',
+        'plot_bgcolor': 'rgba(0,0,0,0)',
+        'font': {'color': '#94a3b8'},
+        'margin': {'t': 10, 'r': 10, 'l': 50, 'b': 40},
+        'xaxis': {'gridcolor': 'rgba(255,255,255,0.1)', 'zerolinecolor': 'rgba(255,255,255,0.2)'},
+        'yaxis': {'gridcolor': 'rgba(255,255,255,0.1)', 'zerolinecolor': 'rgba(255,255,255,0.2)'},
+        'legend': {'orientation': 'h', 'y': 1.1}
+    }
+
+    # Time Chart
+    timeRawTrace = {
+        'x': data['t'], 'y': data['sig'],
+        'name': 'Raw ECG',
+        'line': {'color': 'rgba(239, 68, 68, 0.7)', 'width': 1.5}
+    }
+    timeClnTrace = {
+        'x': data['t'], 'y': data['s3'],
+        'name': 'Filtered ECG',
+        'line': {'color': '#10b981', 'width': 2}
+    }
+    
+    time_layout = layoutConfig.copy()
+    time_layout['xaxis'] = {**layoutConfig['xaxis'], 'title': 'Time (s)'}
+    time_layout['yaxis'] = {**layoutConfig['yaxis'], 'title': 'Amplitude (mV)'}
+    
+    Plotly.newPlot('time-chart', to_js([timeRawTrace, timeClnTrace], dict_converter=js.Object.fromEntries), to_js(time_layout, dict_converter=js.Object.fromEntries), to_js({'responsive': True}, dict_converter=js.Object.fromEntries))
+
+    # PSD Chart
+    psdRawTrace = {
+        'x': data['fw'], 'y': data['P_raw_db'],
+        'name': 'Raw PSD',
+        'line': {'color': 'rgba(239, 68, 68, 0.8)', 'width': 1.5}
+    }
+    psdClnTrace = {
+        'x': data['fw'], 'y': data['P_cln_db'],
+        'name': 'Filtered PSD',
+        'line': {'color': '#10b981', 'width': 2}
+    }
+    
+    psd_layout = layoutConfig.copy()
+    psd_layout['xaxis'] = {**layoutConfig['xaxis'], 'title': 'Frequency (Hz)', 'range': [0, 180]}
+    psd_layout['yaxis'] = {**layoutConfig['yaxis'], 'title': 'Power (dB)'}
+    
+    Plotly.newPlot('psd-chart', to_js([psdRawTrace, psdClnTrace], dict_converter=js.Object.fromEntries), to_js(psd_layout, dict_converter=js.Object.fromEntries), to_js({'responsive': True}, dict_converter=js.Object.fromEntries))
+
+def on_process_click(*args, **kwargs):
+    document.getElementById('process-btn').disabled = True
+    document.getElementById('loading').classList.remove('hidden')
+    document.getElementById('results-container').classList.add('hidden')
+    
+    # We use a slight timeout to allow the browser to paint the loading screen
+    import asyncio
+    async def process():
+        await asyncio.sleep(0.1)
+        extra_noise_val = float(document.getElementById('extra-noise').value)
+        data = process_ecg_data(extra_noise_val)
+        
+        m = data['metrics']
+        document.getElementById('val-snr-raw').textContent = f"{m['SNR_raw']} dB"
+        document.getElementById('val-snr-cln').textContent = f"{m['SNR_cln']} dB"
+        document.getElementById('val-snr-imp').textContent = f"+{m['SNR_imp']} dB"
+        document.getElementById('nr-bw').textContent = f"-{m['NR_bw']} dB"
+        document.getElementById('nr-pl').textContent = f"-{m['NR_pl']} dB"
+        document.getElementById('nr-emg').textContent = f"-{m['NR_emg']} dB"
+        
+        draw_plots(data)
+        
+        document.getElementById('process-btn').disabled = False
+        document.getElementById('loading').classList.add('hidden')
+        document.getElementById('results-container').classList.remove('hidden')
+        
+    asyncio.ensure_future(process())
+
+# Once this script block runs, PyScript has finished loading the environment
+document.getElementById('pyscript-status').classList.add('hidden')
+document.getElementById('app-main').classList.remove('hidden')
+on_process_click()
+
+    </py-script>
+</body>
+</html>
